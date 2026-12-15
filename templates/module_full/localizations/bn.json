@@ -1,0 +1,4 @@
+{
+  "{{module}}.not_found": "{{Entity}} পাওয়া যায়নি",
+  "{{module}}.already_archived": "{{Entity}} আগেই archive করা হয়েছে"
+}

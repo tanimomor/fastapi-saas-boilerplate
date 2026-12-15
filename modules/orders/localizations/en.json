@@ -1,0 +1,4 @@
+{
+  "orders.not_found": "Order not found",
+  "orders.invalid_status_change": "An order that is {current} cannot become {new}"
+}

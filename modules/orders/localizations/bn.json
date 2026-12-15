@@ -1,0 +1,4 @@
+{
+  "orders.not_found": "অর্ডার পাওয়া যায়নি",
+  "orders.invalid_status_change": "{current} অবস্থার অর্ডার {new} করা যায় না"
+}

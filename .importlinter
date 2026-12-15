@@ -1,0 +1,32 @@
+[importlinter]
+root_packages =
+    core
+    modules
+include_external_packages = False
+
+# core is the reusable base of any project: it must not know any module.
+[importlinter:contract:core-knows-no-module]
+name = core does not import modules
+type = forbidden
+source_modules = core
+forbidden_modules = modules
+
+# Modules do not reach into each other. The only door is another module's contracts.
+[importlinter:contract:modules-independent]
+name = modules talk only through contracts
+type = independence
+modules =
+    modules.orders
+    modules.ai
+ignore_imports =
+    modules.ai.** -> modules.orders.contracts.**
+
+# Inside a module, each layer may only use the layers below it.
+[importlinter:contract:orders-layers]
+name = orders layers
+type = layers
+layers =
+    modules.orders.routes
+    modules.orders.services
+    modules.orders.infrastructure
+    modules.orders.domain

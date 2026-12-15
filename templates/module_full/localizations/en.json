@@ -1,0 +1,4 @@
+{
+  "{{module}}.not_found": "{{Entity}} not found",
+  "{{module}}.already_archived": "{{Entity}} is already archived"
+}
