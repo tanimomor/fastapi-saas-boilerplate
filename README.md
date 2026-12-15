@@ -1,8 +1,8 @@
 # FastAPI Boilerplate
 
 A modular, multi-tenant FastAPI starter for SaaS products that will grow: many
-business modules, separate auth and payment services, background jobs, real-time
-updates and an AI/ML layer.
+business modules, background jobs, real-time updates, an AI/ML layer, and boundaries
+clean enough to split a module (auth, payments ...) into its own service later.
 
 **Python 3.12+ · FastAPI · SQLAlchemy 2 (async) · PostgreSQL + pgvector · Alembic · Redis · Celery · Socket.IO · uv · ruff · mypy · import-linter · pytest**
 
@@ -20,10 +20,10 @@ updates and an AI/ML layer.
 │   │   ├── models.py           #   DocumentMixin, DocumentLineMixin
 │   │   ├── numbering.py        #   ORD-2026-00001 numbers, row-locked, per tenant
 │   │   └── repository.py       #   with_lines, get_by_number, by_status
-│   ├── security/               # Tokens come from a separate auth service
+│   ├── security/               # Tokens come from the auth component (module or service)
 │   │   ├── jwt.py              #   verify with its public key (no call per request)
 │   │   ├── dependencies.py     #   get_current_user, require_permission("Order", "cancel")
-│   │   └── permission_cache.py #   role -> permission matrix in Redis, from the auth service
+│   │   └── permission_cache.py #   role -> permission matrix in Redis, from the auth component
 │   ├── tenancy/                # One database; tenant_id keeps tenants apart
 │   │   ├── context.py          #   current tenant (contextvar), tenant_scope() for jobs
 │   │   ├── middleware.py       #   reset per request, read the subdomain
@@ -38,6 +38,9 @@ updates and an AI/ML layer.
 │   │   └── channels.py         #   tenant-scoped rooms, forward(event -> channel)
 │   ├── integrations/           # Outside services behind a Protocol
 │   │   ├── mailer.py  sms.py  storage.py
+│   ├── features/               # Feature flags: plan defaults + per-tenant overrides
+│   │   ├── flags.py  store.py  dependencies.py (require_feature)
+│   ├── resilience.py           # retry with backoff, timeout, circuit breaker for outside calls
 │   ├── config.py               # pydantic-settings, from the environment / .env
 │   ├── db.py                   # one engine per process, one session per request
 │   ├── redis.py                # one Redis client
@@ -79,7 +82,14 @@ updates and an AI/ML layer.
 │   ├── module_full/            #   the shape of orders/
 │   └── module_minimal/         #   routes, schemas, service, repository, model
 ├── migrations/                 # Alembic (async); MoneyType written as BIGINT
-├── tests/                      # unit/ (no DB) and integration/ (real PostgreSQL)
+├── tests/
+│   ├── unit/                   # no database
+│   ├── integration/            # real PostgreSQL, fake Redis
+│   ├── e2e/                    # over HTTP against a running stack (E2E_BASE_URL)
+│   └── performance/            # Locust load test
+├── docs/
+│   ├── architecture.md         # how the parts fit together
+│   └── adr/                    # why each big decision was made
 ├── deploy/nginx/nginx.conf     # routing, TLS, rate limit, WebSocket upgrade, *.example.com
 ├── scripts/generate_client.sh  # OpenAPI -> TypeScript types for the frontend
 ├── .github/workflows/ci.yml    # ruff, mypy, import-linter, migrations up/down, pytest
@@ -88,7 +98,11 @@ updates and an AI/ML layer.
 ├── main.py                     # FastAPI app (+ Socket.IO as asgi_app)
 ├── manage.py                   # new-module, gen-schemas
 ├── Dockerfile  docker-compose.yml  pyproject.toml  uv.lock  .env.example
+└── LICENSE  CONTRIBUTING.md  CODE_OF_CONDUCT.md
 ```
+
+Read [docs/architecture.md](docs/architecture.md) for how the parts work together, and
+[docs/adr/](docs/adr/) for why.
 
 ## Quick start
 
@@ -118,6 +132,10 @@ uv run mypy .
 uv run lint-imports
 TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/app_test uv run pytest
 uv run pre-commit install          # run them before every commit
+
+# against a running stack (docker compose up)
+E2E_BASE_URL=http://localhost E2E_TOKEN=<token> uv run pytest tests/e2e
+uv sync --group perf && uv run locust -f tests/performance/locustfile.py --host http://localhost
 ```
 
 CI runs the same checks on every push and pull request.
@@ -139,13 +157,31 @@ These keep the code from tangling as modules are added. `lint-imports` checks th
 8. **Events are published after the commit** (`event_bus.record` + `commit_and_publish`),
    so a rolled-back change never notifies anyone.
 9. **Permissions are checked on the server.** Roles and the permission matrix live in the
-   auth service (and its admin screen); this service checks them from a cache, and checks
+   auth component (and its admin screen); this app checks them from a cache, and checks
    row-level rules (`record_filters.py`) itself, because only it has the rows.
+
+## Feature flags
+
+```python
+register_feature("ai_assistant", "Chat with the AI assistant", plans={"pro", "enterprise"})
+
+@router.post("/chat", dependencies=[Depends(require_feature("ai_assistant"))])
+```
+
+The plan comes from the token's `plan` claim; a tenant can be switched on or off for one
+feature (`set_override`), e.g. for a trial.
+
+## Outside services
+
+`core/resilience.py` gives `retry` (exponential backoff with jitter), `with_timeout` and a
+`CircuitBreaker`. The auth matrix fetch, the SMS gateway and the LLM client already use them,
+so a slow or dead service fails fast instead of slowing every request.
 
 ## Auth
 
-A separate auth service signs tokens with its private key. This service verifies them with
-the public key (`AUTH_PUBLIC_KEY`), so there is no network call per request. A token carries
+An auth component (a module of its own, or a separate service later) signs tokens with its
+private key. This app verifies them with the public key (`AUTH_PUBLIC_KEY`), so there is no
+network call per request. A token carries
 `sub` (user id), `tid` (tenant id), `roles`, `exp`, and optionally `tenant_slug`.
 
 Each module declares its resources and actions (`permissions/definitions.py`). The auth
@@ -189,6 +225,8 @@ uv run python manage.py gen-schemas invoices --write  # write contracts/schemas.
 
 ## Decisions
 
+Each has a longer record in [docs/adr/](docs/adr/).
+
 | Choice | Why |
 |---|---|
 | UUIDv7 ids | Unique everywhere (offline POS can create ids), ordered by time (compact index, easy cursors), not guessable |
@@ -197,3 +235,8 @@ uv run python manage.py gen-schemas invoices --write  # write contracts/schemas.
 | Idempotency keys | Retries, double clicks and offline sync do the work once |
 | In-process event bus | Enough inside one service; swap `publish` for a broker (RabbitMQ + outbox) when events cross services |
 | Sentry now, OpenTelemetry later | Errors first; traces across services when there are several |
+
+## Contributing and license
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+Released under the [MIT License](LICENSE).

@@ -57,6 +57,9 @@ permission_cache.set_loader(_matrix)
 
 @pytest.fixture(scope="session", autouse=True)
 async def database() -> AsyncIterator[None]:
+    if os.environ.get("E2E_BASE_URL"):  # e2e tests talk to a running stack instead
+        yield
+        return
     tables = [t for t in Base.metadata.sorted_tables if not t.info.get("requires_extension")]
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all, tables=tables)
@@ -81,12 +84,14 @@ def make_token(
     user_id: uuid.UUID,
     tenant_id: uuid.UUID,
     roles: list[str],
+    plan: str = "pro",
     expires_in: timedelta = timedelta(minutes=10),
 ) -> str:
     claims: dict[str, Any] = {
         "sub": str(user_id),
         "tid": str(tenant_id),
         "roles": roles,
+        "plan": plan,
         "exp": datetime.now(UTC) + expires_in,
     }
     return jwt.encode(claims, PRIVATE_PEM, algorithm="RS256")
@@ -97,14 +102,15 @@ AuthFactory = Callable[..., dict[str, str]]
 
 @pytest.fixture
 def auth() -> AuthFactory:
-    """auth(roles=[...], tenant=..., user=...) -> headers for that user."""
+    """auth(roles=[...], tenant=..., user=..., plan=...) -> headers for that user."""
 
     def build(
         roles: list[str] | None = None,
         tenant: uuid.UUID | None = None,
         user: uuid.UUID | None = None,
+        plan: str = "pro",
     ) -> dict[str, str]:
-        token = make_token(user or uuid.uuid4(), tenant or uuid.uuid4(), roles or ["Admin"])
+        token = make_token(user or uuid.uuid4(), tenant or uuid.uuid4(), roles or ["Admin"], plan)
         return {"Authorization": f"Bearer {token}"}
 
     return build

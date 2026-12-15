@@ -6,6 +6,7 @@ compares them with the database.
 """
 
 import asyncio
+import importlib
 from logging.config import fileConfig
 from typing import Any, Literal
 
@@ -13,7 +14,6 @@ from alembic import context
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
-import core.documents.numbering  # noqa: F401  (core's own tables)
 from core.base.helpers import MoneyType
 from core.base.model import Base
 from core.config import settings
@@ -23,6 +23,9 @@ config = context.config
 if config.config_file_name:
     fileConfig(config.config_file_name)
 
+# core's own tables, then every installed module's tables
+for name in ("core.documents.numbering", "core.features.store"):
+    importlib.import_module(name)
 load_modules()
 target_metadata = Base.metadata
 

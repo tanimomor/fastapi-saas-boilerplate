@@ -9,9 +9,16 @@ from typing import Any, Protocol
 import httpx
 
 from core.config import settings
+from core.resilience import CircuitBreaker, retry
 from modules.ai.llm.tracing import traced
 
 Message = dict[str, Any]
+
+RETRY_STATUS = {408, 429, 500, 502, 503, 504}
+
+
+class RetryableLLMError(RuntimeError):
+    """Rate limited or a temporary server error; worth another try."""
 
 
 @dataclass(frozen=True)
@@ -42,6 +49,19 @@ class OpenAICompatibleClient:
         self.http = httpx.AsyncClient(
             base_url=base_url, headers={"Authorization": f"Bearer {api_key}"}, timeout=60
         )
+        self.breaker = CircuitBreaker("llm", failure_threshold=5, reset_after=30)
+
+    @retry(attempts=3, base_delay=1.0, on=(httpx.TransportError, RetryableLLMError))
+    async def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        async def send() -> dict[str, Any]:
+            response = await self.http.post(path, json=body)
+            if response.status_code in RETRY_STATUS:
+                raise RetryableLLMError(f"LLM API answered {response.status_code}")
+            response.raise_for_status()
+            data: dict[str, Any] = response.json()
+            return data
+
+        return await self.breaker.call(send)
 
     @traced("llm.chat")
     async def chat(
@@ -50,9 +70,7 @@ class OpenAICompatibleClient:
         body: dict[str, Any] = {"model": self.model, "messages": messages}
         if tools:
             body["tools"] = tools
-        response = await self.http.post("/chat/completions", json=body)
-        response.raise_for_status()
-        message = response.json()["choices"][0]["message"]
+        message = (await self._post("/chat/completions", body))["choices"][0]["message"]
         calls = [
             ToolCall(
                 id=c["id"],
@@ -65,11 +83,8 @@ class OpenAICompatibleClient:
 
     @traced("llm.embed")
     async def embed(self, texts: list[str]) -> list[list[float]]:
-        response = await self.http.post(
-            "/embeddings", json={"model": self.embedding_model, "input": texts}
-        )
-        response.raise_for_status()
-        return [item["embedding"] for item in response.json()["data"]]
+        data = await self._post("/embeddings", {"model": self.embedding_model, "input": texts})
+        return [item["embedding"] for item in data["data"]]
 
 
 _client: LLMClient | None = None

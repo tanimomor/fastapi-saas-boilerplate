@@ -24,6 +24,7 @@ class CurrentUser:
     id: uuid.UUID
     tenant_id: uuid.UUID
     roles: list[str]
+    plan: str = "free"  # the tenant's subscription plan, for feature flags
     permissions: set[str] = field(default_factory=set)
 
     def can(self, resource: str, action: str) -> bool:
@@ -46,6 +47,7 @@ async def get_current_user(
         id=uuid.UUID(str(claims["sub"])),
         tenant_id=tenant_id,
         roles=roles,
+        plan=str(claims.get("plan", "free")),
         permissions=await permission_cache.permissions_of(tenant_id, roles),
     )
 

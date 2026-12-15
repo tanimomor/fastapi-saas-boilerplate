@@ -16,6 +16,7 @@ import httpx
 
 from core.config import settings
 from core.redis import get_redis
+from core.resilience import CircuitBreaker, retry
 
 log = logging.getLogger(__name__)
 
@@ -31,13 +32,21 @@ def register_resource(resource: str, actions: tuple[str, ...]) -> None:
     registered_resources[resource] = actions
 
 
+_auth_breaker = CircuitBreaker("auth-service", failure_threshold=5, reset_after=30)
+
+
+@retry(attempts=3, on=(httpx.TransportError, httpx.HTTPStatusError))
 async def fetch_from_auth_service(tenant_id: uuid.UUID) -> Matrix:
-    async with httpx.AsyncClient(base_url=settings.auth_service_url, timeout=5) as client:
-        response = await client.get(
-            "/internal/permissions/matrix", params={"tenant": str(tenant_id)}
-        )
-        response.raise_for_status()
-        return {role: set(perms) for role, perms in response.json().items()}
+    async def get() -> httpx.Response:
+        async with httpx.AsyncClient(base_url=settings.auth_service_url, timeout=5) as client:
+            response = await client.get(
+                "/internal/permissions/matrix", params={"tenant": str(tenant_id)}
+            )
+            response.raise_for_status()
+            return response
+
+    response = await _auth_breaker.call(get)
+    return {role: set(perms) for role, perms in response.json().items()}
 
 
 _loader: Loader = fetch_from_auth_service

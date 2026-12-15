@@ -36,6 +36,7 @@ dev = [
     "import-linter>=2.1",
     "pre-commit>=3.8",
 ]
+perf = ["locust>=2.29"]
 
 # ───────────── ruff: lint + format ─────────────
 [tool.ruff]
@@ -64,7 +65,7 @@ disable_error_code = ["type-abstract"]
 exclude = ["^templates/", "^migrations/versions/"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "socketio.*", "pgvector.*", "langfuse.*", "fakeredis.*", "kombu.*"]
+module = ["celery.*", "socketio.*", "pgvector.*", "langfuse.*", "fakeredis.*", "kombu.*", "locust.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

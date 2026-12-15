@@ -1,5 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.features.flags import register_feature
 from core.modules import provide
 from core.security.dependencies import CurrentUser
 from core.security.permission_cache import register_resource
@@ -22,4 +23,5 @@ class _Assistant:
 
 def setup() -> None:
     register_resource("AI", ("use",))
+    register_feature("ai_assistant", "Chat and search with the AI assistant", {"pro", "enterprise"})
     provide(AssistantAPI, _Assistant)
