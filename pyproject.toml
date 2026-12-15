@@ -45,8 +45,30 @@ target-version = "py312"
 extend-exclude = ["templates", "migrations/versions"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF", "N", "C4", "PT"]
+select = [
+    "E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF", "N", "C4", "PT",
+    # Readability limits: CI fails instead of a reviewer having to notice.
+    "C90",      # too many branches and loops in one function (mccabe)
+    "PLR0911",  # too many return statements
+    "PLR0912",  # too many branches
+    "PLR0913",  # too many arguments
+    "PLR0915",  # too many statements
+    "ERA",      # commented-out code
+    "FBT",      # bare True/False arguments: create(order, True, False)
+]
 ignore = ["RUF001", "RUF002", "RUF003", "RUF012", "B008"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 6          # FastAPI routes take a few dependencies besides the body
+max-branches = 12
+max-returns = 6
+max-statements = 40
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR0913", "PLR0915", "FBT"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["core", "modules"]

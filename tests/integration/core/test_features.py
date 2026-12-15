@@ -13,10 +13,10 @@ async def test_plan_decides_unless_the_tenant_has_an_override() -> None:
         assert await is_enabled(db, tenant, "pro", "ai_assistant") is True
         assert await is_enabled(db, tenant, "free", "ai_assistant") is False
 
-        await set_override(db, tenant, "ai_assistant", True)  # a free trial
+        await set_override(db, tenant, "ai_assistant", enabled=True)  # a free trial
         assert await is_enabled(db, tenant, "free", "ai_assistant") is True
 
-        await set_override(db, tenant, "ai_assistant", None)  # back to the plan
+        await set_override(db, tenant, "ai_assistant", enabled=None)  # back to the plan
         assert await is_enabled(db, tenant, "free", "ai_assistant") is False
 
 

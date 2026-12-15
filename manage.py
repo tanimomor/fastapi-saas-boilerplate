@@ -39,6 +39,7 @@ def _pascal(snake: str) -> str:
 @app.command("new-module")
 def new_module(
     name: Annotated[str, typer.Argument(help="snake_case, usually plural: invoices, stock_items")],
+    *,
     entity: Annotated[str | None, typer.Option(help="Class name; default from name")] = None,
     minimal: Annotated[bool, typer.Option(help="Only routes, schemas, service, model")] = False,
 ) -> None:
@@ -147,6 +148,7 @@ def _merge(lines: Any) -> list[str]:
 @app.command("gen-schemas")
 def gen_schemas(
     name: Annotated[str, typer.Argument(help="Module name, e.g. orders")],
+    *,
     write: Annotated[bool, typer.Option(help="Write contracts/schemas.py if missing")] = False,
     force: Annotated[bool, typer.Option(help="With --write: overwrite the file")] = False,
 ) -> None:

@@ -59,7 +59,7 @@ async def is_enabled(session: AsyncSession, tenant_id: uuid.UUID, plan: str, key
 
 
 async def set_override(
-    session: AsyncSession, tenant_id: uuid.UUID, key: str, enabled: bool | None
+    session: AsyncSession, tenant_id: uuid.UUID, key: str, *, enabled: bool | None
 ) -> None:
     """enabled=None removes the override, so the plan decides again."""
     get_feature(key)

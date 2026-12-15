@@ -98,9 +98,9 @@ clean enough to split a module (auth, payments ...) into its own service later.
 ├── CLAUDE.md                   # instructions Claude Code loads in every session
 ├── .claude/                    # Claude Code setup for this repo
 │   ├── settings.json           #   allowed commands, .env blocked, ruff runs after every edit
-│   ├── rules/                  #   rules that load when Claude touches modules/, core/, migrations/, tests/
-│   ├── skills/                 #   /new-module, /check, /adr
-│   └── agents/                 #   architecture-reviewer: checks a change against the rules
+│   ├── rules/                  #   readable-code + rules for modules/, core/, migrations/, tests/
+│   ├── skills/                 #   /new-module, /port-module, /check, /adr
+│   └── agents/                 #   architecture-reviewer, readability-reviewer
 ├── .pre-commit-config.yaml     # same checks before each commit
 ├── main.py                     # FastAPI app (+ Socket.IO as asgi_app)
 ├── manage.py                   # new-module, gen-schemas
@@ -248,12 +248,17 @@ Each has a longer record in [docs/adr/](docs/adr/).
 The repo is set up so [Claude Code](https://code.claude.com/docs) follows its rules:
 
 - `CLAUDE.md` holds the commands, the rules and what "done" means; it loads in every session.
-- `.claude/rules/` add the detailed rules for a folder only when Claude works there.
+- `.claude/rules/` add the detailed rules for a folder only when Claude works there, and
+  `readable-code.md` for every Python file: names in the business's words, small
+  functions, docstrings, comments that say why. Ruff enforces the hard limits in CI.
 - `.claude/settings.json` lets the usual commands run without asking, blocks `.env`, asks
   before `git push`, and formats every Python file Claude edits.
-- Skills: `/new-module invoices` builds a full module end to end, `/check` runs every CI
-  check and fixes failures, `/adr <decision>` writes a decision record.
-- The `architecture-reviewer` subagent reviews a change against the rules before you commit.
+- Skills: `/new-module invoices` builds a full module end to end, `/port-module <path>`
+  moves a feature from another codebase (tests that pin the old behaviour first, bugs
+  listed rather than silently fixed), `/check` runs every CI check and fixes failures,
+  `/adr <decision>` writes a decision record.
+- Subagents: `architecture-reviewer` checks a change against the rules, and
+  `readability-reviewer` reads it as a new teammate would and points out what is hard to follow.
 
 Personal settings go in `.claude/settings.local.json` and `CLAUDE.local.md` (both gitignored).
 
