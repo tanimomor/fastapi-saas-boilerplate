@@ -46,6 +46,7 @@ clean enough to split a module (auth, payments ...) into its own service later.
 │   ├── redis.py                # one Redis client
 │   ├── celery_app.py           # Celery: "default" and "ai" queues, beat schedule
 │   ├── event_bus.py            # in-process events, published after the DB commit
+│   ├── unit_of_work.py         # UnitOfWork for tasks/scripts: commit + publish, or roll back
 │   ├── modules.py              # loads INSTALLED_MODULES; provide()/resolve() contracts
 │   ├── exceptions.py           # AppError -> JSON error, translated
 │   ├── i18n.py                 # messages per language (en, bn) from each module
@@ -94,6 +95,12 @@ clean enough to split a module (auth, payments ...) into its own service later.
 ├── scripts/generate_client.sh  # OpenAPI -> TypeScript types for the frontend
 ├── .github/workflows/ci.yml    # ruff, mypy, import-linter, migrations up/down, pytest
 ├── .importlinter               # the architecture rules, checked in CI
+├── CLAUDE.md                   # instructions Claude Code loads in every session
+├── .claude/                    # Claude Code setup for this repo
+│   ├── settings.json           #   allowed commands, .env blocked, ruff runs after every edit
+│   ├── rules/                  #   rules that load when Claude touches modules/, core/, migrations/, tests/
+│   ├── skills/                 #   /new-module, /check, /adr
+│   └── agents/                 #   architecture-reviewer: checks a change against the rules
 ├── .pre-commit-config.yaml     # same checks before each commit
 ├── main.py                     # FastAPI app (+ Socket.IO as asgi_app)
 ├── manage.py                   # new-module, gen-schemas
@@ -235,6 +242,20 @@ Each has a longer record in [docs/adr/](docs/adr/).
 | Idempotency keys | Retries, double clicks and offline sync do the work once |
 | In-process event bus | Enough inside one service; swap `publish` for a broker (RabbitMQ + outbox) when events cross services |
 | Sentry now, OpenTelemetry later | Errors first; traces across services when there are several |
+
+## Working with Claude Code
+
+The repo is set up so [Claude Code](https://code.claude.com/docs) follows its rules:
+
+- `CLAUDE.md` holds the commands, the rules and what "done" means; it loads in every session.
+- `.claude/rules/` add the detailed rules for a folder only when Claude works there.
+- `.claude/settings.json` lets the usual commands run without asking, blocks `.env`, asks
+  before `git push`, and formats every Python file Claude edits.
+- Skills: `/new-module invoices` builds a full module end to end, `/check` runs every CI
+  check and fixes failures, `/adr <decision>` writes a decision record.
+- The `architecture-reviewer` subagent reviews a change against the rules before you commit.
+
+Personal settings go in `.claude/settings.local.json` and `CLAUDE.local.md` (both gitignored).
 
 ## Contributing and license
 

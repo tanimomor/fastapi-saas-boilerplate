@@ -8,3 +8,6 @@
 .env
 var
 tests
+.claude
+CLAUDE.md
+docs

@@ -43,5 +43,4 @@ async def ingest(
         return 0
     vectors = await llm.embed(chunks)
     await replace_chunks(session, source_type, source_id, chunks, vectors)
-    await session.commit()
-    return len(chunks)
+    return len(chunks)  # the caller's unit of work commits

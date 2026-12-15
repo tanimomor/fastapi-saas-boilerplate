@@ -8,9 +8,10 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 
 from core.celery_app import celery
-from core.db import SessionLocal
+from core.unit_of_work import UnitOfWork
 from modules.orders.domain.models import Order
 from modules.orders.domain.value_objects import OrderStatus
+from modules.orders.events.order_events import OrderCancelled
 
 log = logging.getLogger(__name__)
 
@@ -24,15 +25,15 @@ def send_order_confirmation(order_id: str) -> None:
 
 @celery.task(name="orders.cancel_unpaid_orders")
 def cancel_unpaid_orders() -> int:
-    """Runs for all tenants (no tenant set, so no tenant filter)."""
+    """Runs for all tenants (no tenant given, so no tenant filter)."""
     return asyncio.run(_cancel_unpaid())
 
 
 async def _cancel_unpaid() -> int:
     cutoff = datetime.now(UTC) - UNPAID_LIMIT
-    async with SessionLocal() as session:
+    async with UnitOfWork() as uow:
         orders = (
-            await session.scalars(
+            await uow.session.scalars(
                 select(Order)
                 .where(Order.status == OrderStatus.PENDING_PAYMENT, Order.created_at < cutoff)
                 .with_for_update(skip_locked=True)
@@ -40,7 +41,7 @@ async def _cancel_unpaid() -> int:
         ).all()
         for order in orders:
             order.cancel()
-        await session.commit()
+            uow.record(OrderCancelled(order.tenant_id, order.id))
     return len(orders)
 
 

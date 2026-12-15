@@ -18,3 +18,7 @@ build/
 .idea/
 .vscode/
 .import_linter_cache/
+
+# Claude Code personal files
+.claude/settings.local.json
+CLAUDE.local.md

@@ -56,7 +56,16 @@ or not at all (SQLAlchemy's `Session` is the unit of work).
 
 Only the outermost use case commits. A method that other modules call through a contract
 must not commit; otherwise part of the work would be saved before the rest could fail.
-Jobs and scripts open their own session (`SessionLocal()`) and follow the same rule.
+
+Outside a request (Celery tasks, scripts) use `core.unit_of_work.UnitOfWork`:
+
+```python
+async with UnitOfWork(tenant_id) as uow:  # no tenant_id: sees every tenant
+    order = await uow.session.get(Order, order_id)
+    order.cancel()
+    uow.record(OrderCancelled(order.tenant_id, order.id))
+# committed and published here; on an exception: rolled back, nothing published
+```
 
 ## Tenancy
 

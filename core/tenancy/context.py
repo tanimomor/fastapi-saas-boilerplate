@@ -3,7 +3,7 @@
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from contextvars import ContextVar
+from contextvars import ContextVar, Token
 
 from core.exceptions import UnauthorizedError
 
@@ -32,6 +32,15 @@ def get_tenant_slug() -> str | None:
 
 def set_tenant_slug(slug: str | None) -> None:
     _current_slug.set(slug)
+
+
+def push_tenant(tenant_id: uuid.UUID | None) -> Token[uuid.UUID | None]:
+    """Set the tenant and get a token to restore the previous one with pop_tenant()."""
+    return _current_tenant.set(tenant_id)
+
+
+def pop_tenant(token: Token[uuid.UUID | None]) -> None:
+    _current_tenant.reset(token)
 
 
 @contextmanager
